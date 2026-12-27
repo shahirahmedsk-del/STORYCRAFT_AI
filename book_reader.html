@@ -1,0 +1,178 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090d1b">
+    <title>{{ book['title'] }} | STORYCRAFT AI</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #090d1b;
+            color: #f4f5ff;
+            font-family: Arial, sans-serif;
+            line-height: 1.8;
+        }
+
+        header {
+            padding: 20px 7%;
+            border-bottom: 1px solid #252d46;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .logo {
+            color: white;
+            font-weight: bold;
+            font-size: 21px;
+            text-decoration: none;
+        }
+
+        .logo span { color: #a78bfa; }
+
+        a { color: #b8a6ff; text-decoration: none; }
+
+        .back {
+            padding: 10px 15px;
+            background: #242044;
+            border-radius: 8px;
+        }
+
+        main {
+            max-width: 850px;
+            margin: 55px auto;
+            padding: 0 22px;
+        }
+
+        .cover {
+            display: block;
+            width: min(100%, 390px);
+            max-height: 480px;
+            object-fit: cover;
+            margin: 0 auto 35px;
+            border-radius: 14px;
+            border: 1px solid #35415f;
+        }
+
+        .cover-placeholder {
+            width: min(100%, 390px);
+            height: 280px;
+            margin: 0 auto 35px;
+            border-radius: 14px;
+            display: grid;
+            place-items: center;
+            font-size: 65px;
+            color: #c4b5fd;
+            background: linear-gradient(135deg, #29264b, #171d38);
+        }
+
+        .eyebrow {
+            text-align: center;
+            color: #a78bfa;
+            letter-spacing: 3px;
+            font-size: 11px;
+            text-transform: uppercase;
+        }
+
+        h1 {
+            text-align: center;
+            font-family: Georgia, serif;
+            font-size: clamp(32px, 6vw, 48px);
+            line-height: 1.2;
+            margin: 15px 0;
+            overflow-wrap: anywhere;
+        }
+
+        .meta {
+            text-align: center;
+            color: #9ca6c3;
+            margin-bottom: 35px;
+        }
+
+        .story {
+            background: #151d34;
+            border: 1px solid #283452;
+            border-radius: 16px;
+            padding: clamp(22px, 5vw, 45px);
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-size: 17px;
+            line-height: 2;
+            color: #e5e7f5;
+        }
+
+        .remarks {
+            margin-top: 25px;
+            padding: 20px;
+            border-left: 3px solid #8064e9;
+            background: #151d34;
+            color: #b9bfd3;
+            border-radius: 8px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 35px 20px;
+            color: #697493;
+            font-size: 13px;
+        }
+
+        @media(max-width: 600px) {
+            main { margin: 30px auto; }
+            .story { font-size: 15px; }
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <a href="/" class="logo">STORYCRAFT<span> AI</span></a>
+        <a href="{{ url_for('book_library') }}" class="back">
+            ← Book Library
+        </a>
+    </header>
+
+    <main>
+        {% if book['cover_path'] %}
+            <img
+                class="cover"
+                src="{{ url_for('static', filename=book['cover_path']) }}"
+                alt="Cover of {{ book['title'] }}"
+            >
+        {% else %}
+            <div class="cover-placeholder">✦</div>
+        {% endif %}
+
+        <div class="eyebrow">A STORYCRAFT AI PUBLICATION</div>
+
+        <h1>{{ book['title'] }}</h1>
+
+        <div class="meta">
+            By {{ book['author_name'] or 'Unknown Author' }}
+            {% if book['genre'] %}
+                · {{ book['genre'] }}
+            {% endif %}
+        </div>
+
+        <article class="story">{{ book['story'] }}</article>
+
+        {% if book['remarks'] %}
+            <div class="remarks">
+                <strong>Author's Note</strong>
+                <p>{{ book['remarks'] }}</p>
+            </div>
+        {% endif %}
+    </main>
+
+    <footer>
+        Published with STORYCRAFT AI
+    </footer>
+</body>
+</html>
