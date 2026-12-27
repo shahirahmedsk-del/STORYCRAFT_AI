@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090d1b">
+    <title>Your Story | STORYCRAFT AI</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #090d1b;
+            color: #f4f5ff;
+            font-family: Arial, sans-serif;
+        }
+
+        .result-container {
+            max-width: 950px;
+            margin: 50px auto;
+            padding: 0 20px;
+        }
+
+        .eyebrow {
+            color: #b8a6ff;
+            letter-spacing: 2px;
+            font-size: 11px;
+        }
+
+        h1 { font-size: 32px; }
+
+        .story-card {
+            background: #15151f;
+            border: 1px solid #343044;
+            border-radius: 16px;
+            padding: 35px;
+            margin-top: 25px;
+        }
+
+        .story-title {
+            font-family: Georgia, serif;
+            font-size: 36px;
+            color: #c1a9ff;
+            margin-bottom: 25px;
+            overflow-wrap: anywhere;
+        }
+
+        .story-text {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font-size: 15px;
+            line-height: 1.9;
+            color: #e1deeb;
+        }
+
+        .error {
+            background: #391e2b;
+            border: 1px solid #8b405b;
+            color: #ffb4c6;
+            padding: 20px;
+            border-radius: 12px;
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-top: 25px;
+        }
+
+        .actions a {
+            display: inline-block;
+            text-decoration: none;
+            color: white;
+            background: #29213f;
+            border: 1px solid #57467e;
+            padding: 13px 20px;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        .actions a.primary {
+            background: #7655ed;
+            border-color: #7655ed;
+        }
+
+        @media(max-width: 600px) {
+            .result-container { margin: 25px auto; }
+            .story-card { padding: 20px; }
+            .story-title { font-size: 28px; }
+        }
+    </style>
+</head>
+
+<body>
+<main class="result-container">
+
+    <p class="eyebrow">✦ STORYCRAFT AI WRITING STUDIO</p>
+
+    {% if error %}
+        <div class="error">
+            <h2>Something went wrong</h2>
+            <p>{{ error }}</p>
+        </div>
+
+        <div class="actions">
+            <a href="{{ url_for('create_story') }}">Try Again</a>
+            <a href="{{ url_for('index') }}">Dashboard</a>
+        </div>
+
+    {% else %}
+        <h1>Your story is ready.</h1>
+        <p style="color:#aab2ca;">
+            Your story has been saved as a private draft.
+            You can edit it before publishing.
+        </p>
+
+        <div class="story-card">
+            <h2 class="story-title">{{ title }}</h2>
+            <div class="story-text">{{ story }}</div>
+        </div>
+
+        <div class="actions">
+            <a class="primary"
+               href="{{ url_for('edit_book', book_id=book_id) }}">
+                Edit Your Book
+            </a>
+
+            <a href="{{ url_for('my_stories') }}">
+                My Stories
+            </a>
+
+            <a href="{{ url_for('create_story') }}">
+                + Create Another Story
+            </a>
+
+            <a href="{{ url_for('index') }}">
+                Dashboard
+            </a>
+        </div>
+    {% endif %}
+
+</main>
+</body>
+</html>

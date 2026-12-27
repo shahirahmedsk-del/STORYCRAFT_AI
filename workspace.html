@@ -1,0 +1,499 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090d1b">
+    <title>{{ heading }} | Storycraft AI</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: #090d1b;
+            color: #f4f5ff;
+            font-family: Arial, sans-serif;
+            display: flex;
+        }
+
+        aside {
+            width: 250px;
+            min-height: 100vh;
+            padding: 28px 18px;
+            background: #10162a;
+            border-right: 1px solid #252d46;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: bold;
+            margin: 0 0 38px 8px;
+            letter-spacing: 1px;
+        }
+
+        .logo span { color: #a78bfa; }
+
+        .nav-label {
+            color: #697493;
+            font-size: 11px;
+            letter-spacing: 2px;
+            margin: 25px 12px 12px;
+        }
+
+        nav a {
+            display: block;
+            color: #aab2ca;
+            text-decoration: none;
+            padding: 13px 14px;
+            border-radius: 10px;
+            margin: 6px 0;
+            transition: 0.2s;
+        }
+
+        nav a:hover,
+        nav a.active {
+            background: #29264b;
+            color: white;
+        }
+
+        .account-line {
+            margin-top: auto;
+            border-top: 1px solid #283452;
+            padding: 20px 10px 5px;
+            color: #aab2ca;
+            font-size: 14px;
+            line-height: 1.8;
+            overflow-wrap: anywhere;
+        }
+
+        .account-line strong {
+            display: block;
+            color: white;
+            margin-bottom: 13px;
+        }
+
+        .logout-button {
+            display: block;
+            text-align: center;
+            background: #302039;
+            color: #ffb8c5;
+            border: 1px solid #754052;
+            border-radius: 9px;
+            padding: 11px 14px;
+            margin-top: 12px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .logout-button:hover {
+            background: #512b42;
+            border-color: #d47791;
+            transform: translateY(-2px);
+        }
+
+        .account-link {
+            color: #b8a6ff;
+            text-decoration: none;
+        }
+
+        main {
+            flex: 1;
+            min-width: 0;
+            padding: 38px;
+        }
+
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin-bottom: 35px;
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-size: 32px;
+        }
+
+        .muted {
+            color: #9ca6c3;
+            line-height: 1.6;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 12px 19px;
+            background: #8064e9;
+            color: white;
+            text-decoration: none;
+            border-radius: 9px;
+            border: none;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .button:hover {
+            background: #967ff0;
+            transform: translateY(-2px);
+        }
+
+        .secondary-button {
+            background: #202b46;
+            border: 1px solid #39486b;
+        }
+
+        .secondary-button:hover { background: #303e61; }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 18px;
+        }
+
+        .card {
+            background: #151d34;
+            border: 1px solid #283452;
+            border-radius: 15px;
+            padding: 23px;
+            margin-bottom: 18px;
+            min-width: 0;
+        }
+
+        .card h2,
+        .card h3 { margin-top: 0; }
+
+        .book-title {
+            font-size: 21px;
+            overflow-wrap: anywhere;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 6px 11px;
+            border-radius: 20px;
+            background: #29264b;
+            color: #c4b5fd;
+            font-size: 12px;
+            text-transform: capitalize;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 65px 20px;
+        }
+
+        .book-preview {
+            color: #aab2ca;
+            line-height: 1.7;
+            overflow-wrap: anywhere;
+        }
+
+        .book-cover {
+            width: 100%;
+            max-height: 240px;
+            object-fit: contain;
+            background: #0d1428;
+            border-radius: 10px;
+            margin-bottom: 18px;
+        }
+
+        .stats-number {
+            font-size: 30px;
+            font-weight: bold;
+            color: #b8a6ff;
+        }
+
+        .message {
+            background: #242044;
+            padding: 13px 17px;
+            border-radius: 9px;
+            margin-bottom: 20px;
+            color: #d9d0ff;
+        }
+
+        .profile-row { margin: 20px 0; }
+
+        .profile-row strong {
+            display: block;
+            margin-top: 7px;
+            overflow-wrap: anywhere;
+        }
+
+        .field {
+            width: 100%;
+            padding: 13px;
+            margin: 10px 0 16px;
+            background: #0d1428;
+            color: white;
+            border: 1px solid #39486b;
+            border-radius: 8px;
+            font-size: 15px;
+        }
+
+        .field:focus {
+            outline: 2px solid #8064e9;
+            border-color: transparent;
+        }
+
+        .book-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 20px;
+        }
+
+        @media(max-width: 750px) {
+            body { display: block; }
+
+            aside {
+                width: 100%;
+                min-height: auto;
+                padding: 20px;
+            }
+
+            .logo { margin-bottom: 20px; }
+
+            nav {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+
+            nav a {
+                padding: 10px;
+                font-size: 13px;
+            }
+
+            .nav-label { display: none; }
+
+            .account-line {
+                margin-top: 15px;
+                padding-bottom: 0;
+            }
+
+            main { padding: 25px 16px; }
+
+            h1 { font-size: 27px; }
+        }
+    </style>
+</head>
+
+<body>
+
+<aside>
+    <div class="logo">STORYCRAFT<span> AI</span></div>
+
+    <div class="nav-label">WORKSPACE</div>
+
+    <nav>
+        <a href="/">Dashboard</a>
+
+        <a href="/stories"
+           class="{{ 'active' if section == 'stories' else '' }}">
+            My Stories
+        </a>
+
+        <a href="/create">AI Author</a>
+
+        <a href="/library"
+           class="{{ 'active' if section == 'library' else '' }}">
+            Book Library
+        </a>
+
+        <a href="/settings"
+           class="{{ 'active' if section == 'settings' else '' }}">
+            Settings
+        </a>
+
+        <a href="/feedback"
+           class="{{ 'active' if section == 'feedback' else '' }}">
+            Feedback
+        </a>
+    </nav>
+
+    <div class="account-line">
+        {% if session.get('user_id') %}
+            Signed in as
+            <strong>{{ session.get('username') }}</strong>
+
+            <a href="/logout" class="logout-button">
+                ⇥ Sign Out
+            </a>
+        {% else %}
+            <a href="/login" class="account-link">Sign In</a>
+            <br>
+            <a href="/register" class="account-link">Create Account</a>
+        {% endif %}
+    </div>
+</aside>
+
+<main>
+    <div class="top">
+        <div>
+            <h1>{{ heading }}</h1>
+            <div class="muted">{{ description }}</div>
+        </div>
+
+        {% if section == 'stories' %}
+            <a href="/create" class="button">+ Create New Book</a>
+        {% elif section == 'library' %}
+            <a href="/create" class="button">Write a Book</a>
+        {% endif %}
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="message">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if section == 'stories' or section == 'library' %}
+
+        {% if books %}
+            <div class="cards">
+                {% for book in books %}
+                    <div class="card">
+
+                        {% if book['cover_path'] %}
+                            <img
+                                class="book-cover"
+                                src="{{ url_for('static', filename=book['cover_path']) }}"
+                                alt="Cover of {{ book['title'] }}">
+                        {% endif %}
+
+                        <h2 class="book-title">{{ book['title'] }}</h2>
+
+                        <p class="muted">
+                            By {{ book['author_name'] or 'Unknown Author' }}
+                        </p>
+
+                        <p>
+                            Genre: {{ book['genre'] or 'Not specified' }}
+                        </p>
+
+                        <p>
+                            <span class="status">{{ book['status'] }}</span>
+                        </p>
+
+                        <div class="book-preview">
+                            {{ (book['story'] or '')[:200] }}
+                            {% if book['story'] and book['story']|length > 200 %}
+                                ...
+                            {% endif %}
+                        </div>
+
+                        <p class="muted">
+                            Created: {{ book['created_at'] or 'Date unavailable' }}
+                        </p>
+
+                        <div class="book-actions">
+                            {% if section == 'stories' %}
+                                <a
+                                    href="{{ url_for('edit_book', book_id=book['id']) }}"
+                                    class="button">
+                                    Edit Book
+                                </a>
+                            {% endif %}
+
+                            {% if book['status'] == 'published' %}
+                                <a
+                                    href="{{ url_for('read_book', book_id=book['id']) }}"
+                                    class="button secondary-button">
+                                    Read Book
+                                </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+
+        {% else %}
+            <div class="card empty">
+                {% if section == 'stories' %}
+                    <h2>Your story collection starts here.</h2>
+                    <p class="muted">
+                        Every book you generate will be saved here.
+                    </p>
+                    <a href="/create" class="button">Create Your First Book</a>
+                {% else %}
+                    <h2>Welcome to the Public Book Library.</h2>
+                    <p class="muted">
+                        Published books from Storycraft authors will appear here.
+                    </p>
+                {% endif %}
+            </div>
+        {% endif %}
+
+    {% elif section == 'settings' %}
+
+        <div class="cards">
+            <div class="card">
+                <h2>Account Information</h2>
+
+                <div class="profile-row">
+                    <span class="muted">Current Username</span>
+                    <strong>{{ user['username'] }}</strong>
+                </div>
+
+                <div class="profile-row">
+                    <span class="muted">Email Address</span>
+                    <strong>{{ user['email'] }}</strong>
+                </div>
+
+                <div class="profile-row">
+                    <span class="muted">Account Created</span>
+                    <strong>{{ user['created_at'] or 'Unavailable' }}</strong>
+                </div>
+
+                <h3>Change Username</h3>
+                <form action="/settings/username" method="POST">
+                    <label for="username" class="muted">New username</label>
+                    <input
+                        class="field"
+                        type="text"
+                        id="username"
+                        name="username"
+                        value="{{ user['username'] }}"
+                        minlength="3"
+                        maxlength="30"
+                        required>
+                    <button type="submit" class="button">
+                        Save Username
+                    </button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>Writing Statistics</h2>
+
+                <div class="profile-row">
+                    <div class="stats-number">{{ total_books }}</div>
+                    <span class="muted">Total Books</span>
+                </div>
+
+                <div class="profile-row">
+                    <div class="stats-number">{{ draft_books }}</div>
+                    <span class="muted">Draft Books</span>
+                </div>
+
+                <div class="profile-row">
+                    <div class="stats-number">{{ published_books }}</div>
+                    <span class="muted">Published Books</span>
+                </div>
+            </div>
+        </div>
+
+    {% endif %}
+</main>
+
+</body>
+</html>

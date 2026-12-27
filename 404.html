@@ -1,0 +1,63 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Page Not Found | STORYCRAFT AI</title>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: #090d1b;
+            color: white;
+            font-family: Arial, sans-serif;
+            text-align: center;
+        }
+
+        .panel {
+            max-width: 520px;
+            padding: 45px 30px;
+            background: #151d34;
+            border: 1px solid #283452;
+            border-radius: 18px;
+        }
+
+        h1 {
+            font-size: 64px;
+            color: #b8a6ff;
+            margin: 0;
+        }
+
+        p {
+            color: #aab2ca;
+            line-height: 1.7;
+        }
+
+        a {
+            display: inline-block;
+            margin-top: 15px;
+            padding: 13px 20px;
+            border-radius: 9px;
+            background: #8064e9;
+            color: white;
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <main class="panel">
+        <h1>404</h1>
+        <h2>Page not found</h2>
+        <p>
+            This page may not exist, or the book may not have been published.
+        </p>
+        <a href="{{ url_for('book_library') }}">Explore the Book Library</a>
+    </main>
+</body>
+</html>

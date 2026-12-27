@@ -1,0 +1,140 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Publish Your Book | Storycraft AI</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: grid;
+            place-items: center;
+            padding: 20px;
+            background: #090d1b;
+            color: #f4f5ff;
+            font-family: Arial, sans-serif;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 600px;
+            padding: 35px;
+            background: #151d34;
+            border: 1px solid #283452;
+            border-radius: 17px;
+        }
+
+        h1 { margin-top: 0; }
+
+        p {
+            color: #aeb8d2;
+            line-height: 1.7;
+        }
+
+        .notice {
+            padding: 16px;
+            margin: 22px 0;
+            border-radius: 10px;
+            background: #292442;
+            border: 1px solid #51437d;
+            color: #e0d7ff;
+            line-height: 1.6;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 25px;
+        }
+
+        button, a {
+            display: inline-block;
+            padding: 13px 17px;
+            border: none;
+            border-radius: 9px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .primary {
+            background: #8064e9;
+            color: white;
+        }
+
+        .secondary {
+            background: #26324e;
+            color: white;
+            border: 1px solid #39486b;
+        }
+
+        .danger {
+            background: #472b3a;
+            color: #ffd5e3;
+        }
+
+        button:hover, a:hover { opacity: 0.85; }
+
+        form { display: inline; }
+
+        @media(max-width: 500px) {
+            .card { padding: 23px; }
+            .actions { flex-direction: column; }
+            .actions a, .actions button { width: 100%; }
+        }
+    </style>
+</head>
+
+<body>
+    <main class="card">
+        <h1>Your book has no cover yet</h1>
+
+        <p>
+            You're about to publish
+            <strong>{{ book['title'] }}</strong>.
+        </p>
+
+        <div class="notice">
+            <strong>Our recommendation:</strong>
+            A book cover helps readers recognise your book and makes
+            it look more complete. However, adding a cover is completely
+            optional.
+        </div>
+
+        <p>What would you like to do?</p>
+
+        <div class="actions">
+            <a
+                class="primary"
+                href="{{ url_for('edit_book', book_id=book['id']) }}">
+                Create or Upload a Cover
+            </a>
+
+            <form
+                action="{{ url_for('confirm_publish_without_cover', book_id=book['id']) }}"
+                method="POST">
+
+                <button type="submit" class="secondary">
+                    Publish Without Cover
+                </button>
+            </form>
+
+            <form
+                action="{{ url_for('cancel_publish', book_id=book['id']) }}"
+                method="POST">
+
+                <button type="submit" class="danger">
+                    Cancel — Keep as Draft
+                </button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

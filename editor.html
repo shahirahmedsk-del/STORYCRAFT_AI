@@ -1,0 +1,383 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Book | Storycraft AI</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 35px 18px;
+            background: #090d1b;
+            color: #f4f5ff;
+            font-family: Arial, sans-serif;
+        }
+
+        .container { max-width: 1000px; margin: auto; }
+
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 28px;
+        }
+
+        h1 { margin: 0; font-size: 30px; }
+        h2 { margin-top: 0; }
+
+        .muted {
+            color: #9ca6c3;
+            line-height: 1.6;
+        }
+
+        .card {
+            background: #151d34;
+            border: 1px solid #283452;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 22px;
+        }
+
+        label {
+            display: block;
+            margin: 18px 0 8px;
+            color: #cbd2e8;
+            font-weight: bold;
+        }
+
+        input, textarea {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            background: #0d1428;
+            color: white;
+            border: 1px solid #39486b;
+            border-radius: 9px;
+            font-size: 15px;
+            font-family: Arial, sans-serif;
+        }
+
+        textarea {
+            min-height: 350px;
+            resize: vertical;
+            line-height: 1.7;
+        }
+
+        #remarks { min-height: 120px; }
+
+        input:focus, textarea:focus {
+            outline: 2px solid #8064e9;
+            border-color: transparent;
+        }
+
+        .button {
+            display: inline-block;
+            padding: 12px 19px;
+            background: #8064e9;
+            color: white;
+            text-decoration: none;
+            border: none;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .button:hover {
+            background: #967ff0;
+            transform: translateY(-2px);
+        }
+
+        .secondary {
+            background: #202b46;
+            border: 1px solid #39486b;
+        }
+
+        .secondary:hover { background: #303e61; }
+
+        .disabled {
+            background: #34364b;
+            color: #aab2ca;
+            cursor: not-allowed;
+            opacity: 0.75;
+        }
+
+        .disabled:hover {
+            background: #34364b;
+            transform: none;
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .cover-preview {
+            display: block;
+            width: 100%;
+            max-width: 280px;
+            max-height: 380px;
+            object-fit: contain;
+            margin: 18px 0;
+            border-radius: 10px;
+            background: #0d1428;
+        }
+
+        .notice {
+            background: #242044;
+            border: 1px solid #51437d;
+            color: #d9d0ff;
+            padding: 14px 17px;
+            border-radius: 9px;
+            line-height: 1.6;
+            margin: 15px 0;
+        }
+
+        .warning {
+            background: #35291b;
+            border: 1px solid #80602f;
+            color: #ffe0a6;
+        }
+
+        .cover-option {
+            background: #10182d;
+            border: 1px solid #39486b;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 6px 11px;
+            border-radius: 20px;
+            background: #29264b;
+            color: #c4b5fd;
+            font-size: 12px;
+            text-transform: capitalize;
+        }
+
+        .back {
+            color: #b8a6ff;
+            text-decoration: none;
+        }
+
+        .back:hover { text-decoration: underline; }
+
+        hr {
+            border: 0;
+            border-top: 1px solid #283452;
+            margin: 28px 0;
+        }
+
+        @media(max-width: 600px) {
+            body { padding: 20px 12px; }
+            .card { padding: 18px; }
+            h1 { font-size: 25px; }
+            textarea { min-height: 280px; }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <div class="top">
+        <div>
+            <h1>Book Editor</h1>
+            <p class="muted">Edit, design and prepare your book for readers.</p>
+        </div>
+
+        <a href="{{ url_for('my_stories') }}" class="back">
+            ← Back to My Stories
+        </a>
+    </div>
+
+    {% with messages = get_flashed_messages() %}
+        {% for message in messages %}
+            <div class="notice">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    <div class="card">
+        <h2>Book Details</h2>
+
+        <p class="muted">
+            Status:
+            <span class="status">{{ book['status'] }}</span>
+        </p>
+
+        <div class="actions">
+            <a href="#cover-section" class="button secondary">
+                Manage Book Cover ↓
+            </a>
+        </div>
+
+        <form action="{{ url_for('save_book', book_id=book['id']) }}"
+              method="POST">
+
+            <label for="title">Book Title</label>
+            <input
+                type="text"
+                id="title"
+                name="title"
+                value="{{ book['title'] }}"
+                maxlength="200"
+                required>
+
+            <label for="story">Your Story</label>
+            <textarea id="story" name="story" required>{{ book['story'] }}</textarea>
+
+            <label for="remarks">Author's Remarks</label>
+            <textarea
+                id="remarks"
+                name="remarks"
+                placeholder="Write a note to your readers...">{{ book['remarks'] or '' }}</textarea>
+
+            <div class="actions">
+                <button type="submit" class="button">
+                    Save Changes
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card" id="cover-section">
+        <h2>Book Cover Studio</h2>
+
+        <p class="muted">
+            Choose how you want to design your book cover.
+            You can upload your own image or use an AI-generated cover
+            when that feature is connected.
+        </p>
+
+        {% if book['cover_path'] %}
+            <div class="notice">
+                Your book currently has a cover. You can replace it below,
+                even if the book is already published.
+            </div>
+
+            <h3>Current Book Cover</h3>
+
+            <img
+                class="cover-preview"
+                src="{{ url_for('static', filename=book['cover_path']) }}"
+                alt="Cover of {{ book['title'] }}">
+
+        {% else %}
+            <div class="notice warning">
+                <strong>No book cover uploaded yet.</strong><br>
+                A cover is recommended to make your book more appealing
+                to readers, but it is optional. Choose one of the options below.
+            </div>
+        {% endif %}
+
+        <div class="cover-option">
+            <h3>Option 1 — Upload a Cover</h3>
+
+            <p class="muted">
+                Select an image stored on your computer.
+                Supported formats: JPG, JPEG, PNG and WEBP.
+                Maximum file size: 5 MB.
+            </p>
+
+            <form
+                action="{{ url_for('upload_cover', book_id=book['id']) }}"
+                method="POST"
+                enctype="multipart/form-data">
+
+                <label for="cover">Select Your Cover Image</label>
+
+                <input
+                    type="file"
+                    id="cover"
+                    name="cover"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    required>
+
+                <div class="actions">
+                    <button type="submit" class="button">
+                        Upload and Save Cover
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="cover-option">
+            <h3>Option 2 — Create a Cover with AI</h3>
+
+            <p class="muted">
+                Describe the cover you want. The AI cover-generation
+                service has not been connected yet, so generation
+                and saving are not available at this stage.
+            </p>
+
+            <label for="cover_prompt">Describe Your Ideal Cover</label>
+
+            <textarea
+                id="cover_prompt"
+                style="min-height:110px"
+                placeholder="Example: A mysterious old library under a glowing moon..."></textarea>
+
+            <div class="actions">
+                <button type="button" class="button disabled" disabled>
+                    AI Cover Creator — Coming Soon
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Publishing</h2>
+
+        {% if book['status'] == 'draft' %}
+            <p class="muted">
+                Your book is currently a draft. Save your final edits
+                before publishing it to the public library.
+            </p>
+
+            {% if not book['cover_path'] %}
+                <div class="notice warning">
+                    Your book has no cover. When you publish, you will
+                    be asked whether to add a cover first or continue
+                    without one.
+                </div>
+            {% endif %}
+
+            <form
+                action="{{ url_for('publish_book', book_id=book['id']) }}"
+                method="POST">
+
+                <button type="submit" class="button">
+                    Publish Book
+                </button>
+            </form>
+
+        {% else %}
+            <p class="muted">
+                Your book is published and available to readers.
+                You can continue editing it and replacing its cover.
+            </p>
+
+            <div class="actions">
+                <a
+                    href="{{ url_for('read_book', book_id=book['id']) }}"
+                    class="button">
+                    Read Published Book
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,212 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Your Story | STORYCRAFT AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .create-container {
+            max-width: 850px;
+            margin: 50px auto;
+            padding: 35px;
+            background: #171b32;
+            border: 1px solid #303653;
+            border-radius: 20px;
+            color: white;
+        }
+
+        .create-container h1 {
+            font-size: 34px;
+            margin-bottom: 10px;
+        }
+
+        .create-container p {
+            color: #a8aec5;
+            margin-bottom: 25px;
+        }
+
+        .story-form { display: grid; gap: 18px; }
+
+        .story-form label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .story-form input,
+        .story-form select,
+        .story-form textarea {
+            width: 100%;
+            padding: 13px;
+            border: 1px solid #39415f;
+            border-radius: 9px;
+            background: #101429;
+            color: white;
+            font: inherit;
+            box-sizing: border-box;
+        }
+
+        .story-form textarea {
+            min-height: 110px;
+            resize: vertical;
+        }
+
+        .story-form button {
+            padding: 15px;
+            border: none;
+            border-radius: 10px;
+            background: linear-gradient(90deg, #7655ed, #a34fe8);
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .story-form button:hover { opacity: 0.9; }
+
+        .back-link {
+            color: #b7a4ff;
+            text-decoration: none;
+            display: inline-block;
+            margin-bottom: 25px;
+        }
+
+        .hint {
+            color: #929bb8;
+            font-size: 13px;
+            margin-top: 7px;
+        }
+
+        @media (max-width: 600px) {
+            .create-container {
+                margin: 15px;
+                padding: 22px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="create-container">
+
+    <a href="/" class="back-link">← Back to Dashboard</a>
+
+    <h1>Let's create a masterpiece.</h1>
+    <p>Give STORYCRAFT AI your idea. We'll help turn it into a story.</p>
+
+    <form class="story-form" action="{{ url_for('generate_story') }}" method="POST">
+
+        <div>
+            <label for="title">Story Title *</label>
+            <input
+                type="text"
+                id="title"
+                name="title"
+                placeholder="Enter your story title"
+                maxlength="150"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="genre">Genre *</label>
+            <select id="genre" name="genre" required>
+                <option value="">Choose a genre</option>
+                <option>Fantasy</option>
+                <option>Adventure</option>
+                <option>Science Fiction</option>
+                <option>Mystery</option>
+                <option>Thriller</option>
+                <option>Comedy</option>
+                <option>Romance</option>
+                <option>Drama</option>
+                <option>Horror</option>
+                <option>Historical Fiction</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="style">Writing Style *</label>
+            <select id="style" name="style" required>
+                <option value="">Choose a writing style</option>
+                <option>Descriptive and detailed</option>
+                <option>Simple and engaging</option>
+                <option>Cinematic and dramatic</option>
+                <option>Funny and entertaining</option>
+                <option>Mysterious and suspenseful</option>
+                <option>Emotional and expressive</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="character">Main Character *</label>
+            <input
+                type="text"
+                id="character"
+                name="character"
+                placeholder="Name and description"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="other_characters">Other Characters</label>
+            <textarea
+                id="other_characters"
+                name="other_characters"
+                placeholder="Describe the supporting characters"
+            ></textarea>
+        </div>
+
+        <div>
+            <label for="plot">Your Story Idea *</label>
+            <textarea
+                id="plot"
+                name="plot"
+                placeholder="Describe what happens in your story..."
+                required
+            ></textarea>
+        </div>
+
+        <div>
+            <label for="chapters">Number of Chapters</label>
+            <select id="chapters" name="chapters">
+                <option value="3">3 Chapters</option>
+                <option value="5" selected>5 Chapters</option>
+                <option value="8">8 Chapters</option>
+                <option value="10">10 Chapters</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="audience">Target Audience</label>
+            <select id="audience" name="audience">
+                <option>Everyone</option>
+                <option>Children</option>
+                <option>Young Readers</option>
+                <option>Teenagers</option>
+                <option>Adults</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="remarks">Additional Author Instructions</label>
+            <textarea
+                id="remarks"
+                name="remarks"
+                placeholder="Anything else the AI should know about your book?"
+            ></textarea>
+            <div class="hint">
+                These instructions will be included when your story is generated.
+            </div>
+        </div>
+
+        <button type="submit">Generate My Story ✨</button>
+
+    </form>
+</div>
+</body>
+</html>
