@@ -376,8 +376,6 @@ def generate_cover(book_id):
         flash("Book not found in your account.")
         return redirect(url_for("my_stories"))
 
-    # The website interface and saving workflow will be connected
-    # to a real image-generation provider in the next implementation step.
     flash(
         "AI cover creation is not connected yet. "
         "You can upload your own cover in the meantime."
@@ -641,7 +639,7 @@ def feedback():
     return render_template("feedback.html")
 
 
-# ---------------- AI AUTHOR ----------------
+# ---------------- HOSTED AI AUTHOR ----------------
 
 @app.route("/create")
 @login_required
@@ -650,28 +648,73 @@ def create_story():
 
 
 def generate_with_ai(prompt):
-    response = requests.post(
-        "http://localhost:11434/api/generate",
-        json={
-            "model": "qwen2.5:1.5b",
-            "prompt": prompt,
-            "stream": False,
-            "options": {
-                "temperature": 0.8,
-                "num_predict": 900,
-                "num_ctx": 4096
-            }
-        },
-        timeout=(15, 900)
+    """Generate stories using Groq's hosted AI API."""
+
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+
+    if not api_key:
+        raise RuntimeError(
+            "AI is not configured. Add GROQ_API_KEY in Render."
+        )
+
+    model = os.environ.get(
+        "GROQ_MODEL",
+        "openai/gpt-oss-20b"
     )
+
+    response = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are STORYCRAFT, a professional creative "
+                        "writing assistant. Write original, engaging, "
+                        "coherent and age-appropriate books. Follow the "
+                        "author's genre, characters, tone, audience and "
+                        "plot. Use clear chapter headings and substantial "
+                        "scenes. Maintain consistency throughout."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0.8,
+            "max_completion_tokens": 6000
+        },
+        timeout=(20, 180)
+    )
+
+    if response.status_code == 401:
+        raise RuntimeError(
+            "The AI key was rejected. Check GROQ_API_KEY in Render."
+        )
+
+    if response.status_code == 429:
+        raise RuntimeError(
+            "AI rate limit reached. Please try again later."
+        )
 
     response.raise_for_status()
     result = response.json()
 
-    if "response" not in result:
-        raise RuntimeError("The AI did not return a story.")
+    try:
+        story = result["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("The AI returned an unexpected response.")
 
-    return result["response"].strip()
+    if not story or not story.strip():
+        raise RuntimeError("The AI returned an empty story.")
+
+    return story.strip()
 
 
 @app.route("/generate", methods=["POST"])
@@ -741,8 +784,13 @@ Keep the content appropriate for the intended audience.
             book_id=book_id
         )
 
-    except requests.exceptions.RequestException:
-        flash("Could not connect to Ollama. Make sure Ollama is running.")
+    except requests.exceptions.RequestException as error:
+        print("Hosted AI connection error:", error)
+        flash("Could not reach the AI service. Please try again.")
+        return redirect(url_for("create_story"))
+
+    except RuntimeError as error:
+        flash(str(error))
         return redirect(url_for("create_story"))
 
     except Exception as error:
