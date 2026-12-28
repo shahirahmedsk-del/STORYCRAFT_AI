@@ -376,10 +376,131 @@ def generate_cover(book_id):
         flash("Book not found in your account.")
         return redirect(url_for("my_stories"))
 
-    flash(
-        "AI cover creation is not connected yet. "
-        "You can upload your own cover in the meantime."
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
+
+    if not hf_token:
+        flash("AI cover generation is not configured. Add HF_TOKEN in Render.")
+        return redirect(url_for("edit_book", book_id=book_id))
+
+    cover_prompt = request.form.get("cover_prompt", "").strip()
+
+    if len(cover_prompt) < 8:
+        flash("Please provide a more detailed cover description.")
+        return redirect(url_for("edit_book", book_id=book_id))
+
+    if len(cover_prompt) > 900:
+        flash("Your cover description must be 900 characters or fewer.")
+        return redirect(url_for("edit_book", book_id=book_id))
+
+    model = os.environ.get(
+        "HF_IMAGE_MODEL",
+        "stabilityai/stable-diffusion-xl-base-1.0"
+    ).strip()
+
+    prompt = (
+        "Create a professional, visually striking book cover. "
+        "Portrait orientation, polished publishing-quality artwork. "
+        "Do not include misspelled text, watermarks, logos or signatures. "
+        f"Book title: {book['title']}. "
+        f"Genre: {book['genre'] or 'General fiction'}. "
+        f"Author's visual direction: {cover_prompt}"
     )
+
+    try:
+        response = requests.post(
+            f"https://router.huggingface.co/hf-inference/models/{model}",
+            headers={
+                "Authorization": f"Bearer {hf_token}",
+                "Content-Type": "application/json",
+                "Accept": "image/png"
+            },
+            json={"inputs": prompt},
+            timeout=(30, 240)
+        )
+
+        if response.status_code == 401:
+            raise RuntimeError(
+                "Hugging Face rejected the token. Check HF_TOKEN in Render."
+            )
+
+        if response.status_code == 403:
+            raise RuntimeError(
+                "Hugging Face denied access to this model. "
+                "Check its access requirements."
+            )
+
+        if response.status_code == 429:
+            raise RuntimeError(
+                "The image service is busy or rate-limited. Please try again later."
+            )
+
+        if not response.ok:
+            try:
+                details = response.json().get(
+                    "error",
+                    "Unknown image-service error"
+                )
+            except ValueError:
+                details = response.text[:300]
+
+            raise RuntimeError(f"Image generation failed: {details}")
+
+        image_data = response.content
+
+        if image_data.startswith(b"\x89PNG\r\n\x1a\n"):
+            extension = ".png"
+        elif image_data.startswith(b"\xff\xd8\xff"):
+            extension = ".jpg"
+        elif (
+            image_data.startswith(b"RIFF")
+            and image_data[8:12] == b"WEBP"
+        ):
+            extension = ".webp"
+        else:
+            raise RuntimeError(
+                "The image service returned an unsupported response. "
+                "Check the selected model and Hugging Face provider."
+            )
+
+        filename = f"book_{book_id}_{uuid.uuid4().hex}{extension}"
+        destination = UPLOAD_FOLDER / filename
+
+        destination.write_bytes(image_data)
+
+        connection = get_db()
+        try:
+            connection.execute(
+                """
+                UPDATE books
+                SET cover_path = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND user_id = ?
+                """,
+                (f"covers/{filename}", book_id, session["user_id"])
+            )
+            connection.commit()
+        except Exception:
+            if destination.exists():
+                destination.unlink()
+            raise
+        finally:
+            connection.close()
+
+        flash("Your AI-generated book cover has been created and saved!")
+
+    except requests.exceptions.Timeout:
+        flash("Image generation took too long. Please try again.")
+
+    except requests.exceptions.RequestException as error:
+        print("Hugging Face connection error:", error)
+        flash("Could not connect to the image-generation service.")
+
+    except RuntimeError as error:
+        flash(str(error))
+
+    except Exception as error:
+        print("AI cover generation error:", error)
+        flash("Something went wrong while generating your cover.")
 
     return redirect(url_for("edit_book", book_id=book_id))
 
