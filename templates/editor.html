@@ -102,18 +102,6 @@
 
         .secondary:hover { background: #303e61; }
 
-        .disabled {
-            background: #34364b;
-            color: #aab2ca;
-            cursor: not-allowed;
-            opacity: 0.75;
-        }
-
-        .disabled:hover {
-            background: #34364b;
-            transform: none;
-        }
-
         .actions {
             display: flex;
             flex-wrap: wrap;
@@ -256,8 +244,7 @@
 
         <p class="muted">
             Choose how you want to design your book cover.
-            You can upload your own image or use an AI-generated cover
-            when that feature is connected.
+            You can upload your own image or use an AI-generated cover.
         </p>
 
         {% if book['cover_path'] %}
@@ -316,23 +303,36 @@
             <h3>Option 2 — Create a Cover with AI</h3>
 
             <p class="muted">
-                Describe the cover you want. The AI cover-generation
-                service has not been connected yet, so generation
-                and saving are not available at this stage.
+                Describe the cover you want. STORYCRAFT will generate
+                an image and automatically save it to your book.
             </p>
 
-            <label for="cover_prompt">Describe Your Ideal Cover</label>
+            <form
+                action="{{ url_for('generate_cover', book_id=book['id']) }}"
+                method="POST">
 
-            <textarea
-                id="cover_prompt"
-                style="min-height:110px"
-                placeholder="Example: A mysterious old library under a glowing moon..."></textarea>
+                <label for="cover_prompt">Describe Your Ideal Cover</label>
 
-            <div class="actions">
-                <button type="button" class="button disabled" disabled>
-                    AI Cover Creator — Coming Soon
-                </button>
-            </div>
+                <textarea
+                    id="cover_prompt"
+                    name="cover_prompt"
+                    style="min-height:110px"
+                    maxlength="900"
+                    minlength="8"
+                    placeholder="Example: A mysterious old library under a glowing moon, with golden light shining through its windows..."
+                    required></textarea>
+
+                <div class="actions">
+                    <button type="submit" class="button">
+                        Generate and Save AI Cover
+                    </button>
+                </div>
+            </form>
+
+            <p class="muted">
+                Generation may take a little time. Your existing cover
+                will be replaced when the new cover is successfully saved.
+            </p>
         </div>
     </div>
 
