@@ -80,6 +80,17 @@
             margin-top: 7px;
         }
 
+        .flash-message {
+            background: #39252c;
+            border: 1px solid #a94c5c;
+            color: #ffd5dc;
+            padding: 14px 16px;
+            border-radius: 10px;
+            margin-bottom: 22px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
         @media (max-width: 600px) {
             .create-container {
                 margin: 15px;
@@ -96,6 +107,16 @@
 
     <h1>Let's create a masterpiece.</h1>
     <p>Give STORYCRAFT AI your idea. We'll help turn it into a story.</p>
+
+    {% with messages = get_flashed_messages() %}
+        {% if messages %}
+            {% for message in messages %}
+                <div class="flash-message">
+                    ⚠️ {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
 
     <form class="story-form" action="{{ url_for('generate_story') }}" method="POST">
 
