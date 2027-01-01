@@ -1,10 +1,12 @@
-
 import os
 import sqlite3
 import uuid
 from pathlib import Path
 from functools import wraps
 from urllib.parse import quote
+from io import BytesIO
+
+from PIL import Image, ImageDraw, ImageFont
 
 import requests
 from flask import (
@@ -383,7 +385,277 @@ def upload_cover(book_id):
     return redirect(url_for("edit_book", book_id=book_id))
 
 
-# ---------------- AI COVER CREATION - POLLINATIONS ----------------
+# ---------------- STORY-AWARE AI COVER CREATION ----------------
+
+def create_cover_art_direction(book, optional_direction=""):
+    """
+    Ask Groq to understand the saved story and turn it into a visual
+    art direction for the cover. The actual cover artwork is generated
+    separately by Pollinations.
+    """
+    api_key = os.environ.get("GROQ_API_KEY", "").strip()
+
+    if not api_key:
+        raise RuntimeError(
+            "AI is not configured. Add GROQ_API_KEY in Render."
+        )
+
+    model = os.environ.get(
+        "GROQ_MODEL",
+        "openai/gpt-oss-20b"
+    )
+
+    story = (book["story"] or "").strip()
+    if not story:
+        raise RuntimeError(
+            "This book does not contain a story yet. Save the story first."
+        )
+
+    art_direction_request = f"""
+You are an expert literary art director creating a premium commercial book cover.
+
+Read the complete story below and understand it before deciding on the cover.
+Identify the most visually powerful and story-accurate scene or visual metaphor.
+Use the actual characters, setting, important objects, conflict and atmosphere
+from the story. Do not invent characters, locations, events or objects that
+contradict the story.
+
+Return only a vivid visual art direction of approximately 120 to 180 words.
+Describe:
+- the central visual subject and its placement;
+- the story-specific environment and important visual details;
+- the lighting, colour palette and emotional atmosphere;
+- the camera angle, depth and cinematic composition;
+- how the artwork should leave clear negative space in the upper central area
+  for the book title to be added later.
+
+Do not write the book title, author name, letters, typography or any text
+inside the artwork. Do not give an explanation or use bullet points.
+
+BOOK TITLE:
+{book["title"]}
+
+GENRE:
+{book["genre"] or "General fiction"}
+
+OPTIONAL AUTHOR VISUAL PREFERENCE:
+{optional_direction or "No additional preference. Choose the strongest cover concept from the story."}
+
+COMPLETE SAVED STORY:
+{story}
+"""
+
+    response = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are a meticulous literary art director. "
+                        "Your cover concept must be faithful to the supplied story."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": art_direction_request
+                }
+            ],
+            "temperature": 0.7,
+            "max_completion_tokens": 700
+        },
+        timeout=(20, 180)
+    )
+
+    if response.status_code == 401:
+        raise RuntimeError(
+            "The AI key was rejected. Check GROQ_API_KEY in Render."
+        )
+
+    if response.status_code == 429:
+        raise RuntimeError(
+            "The AI service is temporarily rate-limited. Please try again later."
+        )
+
+    if not response.ok:
+        try:
+            details = response.json().get("error", {}).get(
+                "message", response.text[:300]
+            )
+        except (ValueError, AttributeError):
+            details = response.text[:300]
+
+        raise RuntimeError(
+            f"Story analysis failed with HTTP {response.status_code}: {details}"
+        )
+
+    try:
+        direction = response.json()["choices"][0]["message"]["content"].strip()
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise RuntimeError(
+            "The AI could not create a cover direction from this story."
+        )
+
+    if not direction:
+        raise RuntimeError(
+            "The AI returned an empty cover direction. Please try again."
+        )
+
+    return direction
+
+
+def load_cover_font(size):
+    """Load a bold font available on Render or common local systems."""
+    font_candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/ARIALBD.TTF"
+    ]
+
+    for font_path in font_candidates:
+        try:
+            return ImageFont.truetype(font_path, size=size)
+        except (OSError, IOError):
+            continue
+
+    return ImageFont.load_default()
+
+
+def add_book_title_to_cover(image_data, title):
+    """
+    Fit generated artwork to a portrait cover and render the exact title
+    at the top centre. Rendering text after image generation avoids
+    misspelled or distorted AI-generated lettering.
+    """
+    try:
+        image = Image.open(BytesIO(image_data)).convert("RGB")
+    except Exception as error:
+        raise RuntimeError(
+            "The generated cover image could not be opened."
+        ) from error
+
+    target_width = 768
+    target_height = 1024
+
+    image_ratio = image.width / image.height
+    target_ratio = target_width / target_height
+
+    if image_ratio > target_ratio:
+        new_height = target_height
+        new_width = int(new_height * image_ratio)
+    else:
+        new_width = target_width
+        new_height = int(new_width / image_ratio)
+
+    image = image.resize(
+        (new_width, new_height),
+        Image.Resampling.LANCZOS
+    )
+
+    left = (new_width - target_width) // 2
+    top = (new_height - target_height) // 2
+    image = image.crop((
+        left,
+        top,
+        left + target_width,
+        top + target_height
+    ))
+
+    # Add a subtle dark gradient at the top so white title text remains legible.
+    overlay = Image.new("RGBA", (target_width, target_height), (0, 0, 0, 0))
+    gradient_height = 330
+    pixels = overlay.load()
+
+    for y in range(gradient_height):
+        alpha = int(145 * (1 - (y / gradient_height)) ** 1.35)
+        for x in range(target_width):
+            pixels[x, y] = (0, 0, 0, alpha)
+
+    image = Image.alpha_composite(image.convert("RGBA"), overlay)
+    draw = ImageDraw.Draw(image)
+
+    clean_title = " ".join((title or "").split())
+    if not clean_title:
+        raise RuntimeError("The book title is empty.")
+
+    max_text_width = target_width - 92
+    chosen_font = None
+    wrapped_lines = None
+
+    # Find the largest font size that fits the title in the upper area.
+    for font_size in range(58, 27, -2):
+        font = load_cover_font(font_size)
+        words = clean_title.split()
+        lines = []
+        current_line = ""
+
+        for word in words:
+            candidate = word if not current_line else current_line + " " + word
+            bounds = draw.textbbox((0, 0), candidate, font=font)
+            if bounds[2] - bounds[0] <= max_text_width:
+                current_line = candidate
+            else:
+                if current_line:
+                    lines.append(current_line)
+                current_line = word
+
+        if current_line:
+            lines.append(current_line)
+
+        line_height = font_size + 13
+        if len(lines) <= 4 and len(lines) * line_height <= 245:
+            chosen_font = font
+            wrapped_lines = lines
+            break
+
+    if chosen_font is None:
+        chosen_font = load_cover_font(28)
+        wrapped_lines = [clean_title]
+
+    line_height = max(36, int(chosen_font.size * 1.22))
+    total_text_height = len(wrapped_lines) * line_height
+    y = 54
+
+    # Centre each line horizontally and add a restrained shadow/outline.
+    for line in wrapped_lines:
+        bounds = draw.textbbox((0, 0), line, font=chosen_font, stroke_width=1)
+        text_width = bounds[2] - bounds[0]
+        x = (target_width - text_width) // 2
+
+        draw.text(
+            (x + 3, y + 4),
+            line,
+            font=chosen_font,
+            fill=(0, 0, 0, 190),
+            stroke_width=3,
+            stroke_fill=(0, 0, 0, 150)
+        )
+        draw.text(
+            (x, y),
+            line,
+            font=chosen_font,
+            fill=(255, 255, 255, 255),
+            stroke_width=1,
+            stroke_fill=(25, 25, 25, 210)
+        )
+        y += line_height
+
+    output = BytesIO()
+    image.convert("RGB").save(
+        output,
+        format="JPEG",
+        quality=94,
+        optimize=True
+    )
+    return output.getvalue()
+
 
 @app.route("/book/<int:book_id>/cover/generate", methods=["POST"])
 @login_required
@@ -396,28 +668,30 @@ def generate_cover(book_id):
 
     cover_prompt = request.form.get("cover_prompt", "").strip()
 
-    if len(cover_prompt) < 8:
-        flash("Please provide a more detailed cover description.")
-        return redirect(url_for("edit_book", book_id=book_id))
-
     if len(cover_prompt) > 900:
-        flash("Your cover description must be 900 characters or fewer.")
+        flash("Your optional cover preference must be 900 characters or fewer.")
         return redirect(url_for("edit_book", book_id=book_id))
-
-    prompt = (
-        "Create a professional, visually striking book cover illustration. "
-        "Portrait book-cover composition, vertical orientation, "
-        "high-quality cinematic artwork, detailed environment, "
-        "beautiful lighting, professional publishing design. "
-        "Do not include watermarks, logos, signatures or random lettering. "
-        f"Book title: {book['title']}. "
-        f"Genre: {book['genre'] or 'General fiction'}. "
-        f"Visual direction: {cover_prompt}"
-    )
 
     try:
-        encoded_prompt = quote(prompt, safe="")
+        # Step 1: Groq reads the saved story and develops a cover concept.
+        art_direction = create_cover_art_direction(book, cover_prompt)
 
+        # Step 2: Pollinations creates the artwork from that story-aware concept.
+        prompt = (
+            "Create premium, professional book-cover artwork for a published novel. "
+            "Vertical portrait composition, 3:4 aspect ratio, cinematic and "
+            "artistically sophisticated, highly detailed, strong visual hierarchy, "
+            "beautiful controlled lighting, rich but coherent colour grading. "
+            "The scene must follow this story-specific art direction exactly: "
+            f"{art_direction} "
+            "Keep the upper central portion relatively uncluttered and darker "
+            "enough for a title to be placed over it later. "
+            "Do not draw any text, letters, words, title, author name, typography, "
+            "watermark, logo, signature, border or book mockup. "
+            "Create only the finished full-bleed cover illustration."
+        )
+
+        encoded_prompt = quote(prompt, safe="")
         image_url = (
             "https://image.pollinations.ai/prompt/"
             f"{encoded_prompt}"
@@ -440,7 +714,7 @@ def generate_cover(book_id):
         if response.status_code == 429:
             raise RuntimeError(
                 "The free image service is temporarily rate-limited. "
-                "Please wait at least 45 seconds before trying again."
+                "Please wait a little before trying again."
             )
 
         if response.status_code == 402:
@@ -466,7 +740,6 @@ def generate_cover(book_id):
 
         if not extension:
             content_type = response.headers.get("Content-Type", "")
-
             print(
                 "Pollinations returned an unexpected response:",
                 content_type,
@@ -474,16 +747,21 @@ def generate_cover(book_id):
                 if "text" in content_type or "json" in content_type
                 else "Non-image response"
             )
-
             raise RuntimeError(
                 "The image service did not return a valid image. "
-                "Please try a different prompt or try again later."
+                "Please try again later."
             )
 
-        filename = f"book_{book_id}_{uuid.uuid4().hex}{extension}"
-        destination = UPLOAD_FOLDER / filename
+        # Step 3: Overlay the exact saved title at the top centre.
+        final_image_data = add_book_title_to_cover(
+            image_data,
+            book["title"]
+        )
 
-        destination.write_bytes(image_data)
+        # Step 4: Save the final cover and update the book record.
+        filename = f"book_{book_id}_{uuid.uuid4().hex}.jpg"
+        destination = UPLOAD_FOLDER / filename
+        destination.write_bytes(final_image_data)
 
         connection = get_db()
         try:
@@ -506,24 +784,25 @@ def generate_cover(book_id):
         finally:
             connection.close()
 
-        flash("Your AI-generated book cover has been created and saved!")
+        flash(
+            "Your story-inspired AI cover has been created. "
+            "The exact book title has been placed at the top centre."
+        )
 
     except requests.exceptions.Timeout:
         flash(
-            "Image generation took too long. "
-            "Please try again with a shorter prompt."
+            "AI cover creation took too long. Please try again."
         )
 
     except requests.exceptions.ConnectionError as error:
-        print("Pollinations connection error:", error)
+        print("AI cover connection error:", error)
         flash(
-            "Could not connect to the image-generation service. "
-            "Please try again later."
+            "Could not connect to an AI service. Please try again later."
         )
 
     except requests.exceptions.RequestException as error:
-        print("Pollinations request error:", error)
-        flash("The image-generation service could not complete your request.")
+        print("AI cover request error:", error)
+        flash("The AI service could not complete your cover request.")
 
     except RuntimeError as error:
         flash(str(error))
