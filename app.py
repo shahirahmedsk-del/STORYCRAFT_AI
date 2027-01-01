@@ -72,7 +72,6 @@ def get_owned_book(book_id):
 
 
 def valid_image_signature(file):
-    """Check that the uploaded file has a supported image signature."""
     header = file.stream.read(12)
     file.stream.seek(0)
 
@@ -769,71 +768,134 @@ def create_story():
 
 
 def generate_with_ai(prompt):
-    """Generate stories using Groq's hosted AI API."""
+    """Generate a story using the Groq Chat Completions API."""
 
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
 
     if not api_key:
         raise RuntimeError(
-            "AI is not configured. Add GROQ_API_KEY in Render."
+            "GROQ_API_KEY is missing. Add it under Render → your service "
+            "→ Environment, then redeploy."
         )
 
     model = os.environ.get(
         "GROQ_MODEL",
         "openai/gpt-oss-20b"
-    )
+    ).strip()
 
-    response = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json"
-        },
-        json={
-            "model": model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are STORYCRAFT, a professional creative "
-                        "writing assistant. Write original, engaging, "
-                        "coherent and age-appropriate books. Follow the "
-                        "author's genre, characters, tone, audience and "
-                        "plot. Use clear chapter headings and substantial "
-                        "scenes. Maintain consistency throughout."
-                    )
-                },
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ],
-            "temperature": 0.8,
-            "max_completion_tokens": 6000
-        },
-        timeout=(20, 180)
-    )
-
-    if response.status_code == 401:
-        raise RuntimeError(
-            "The AI key was rejected. Check GROQ_API_KEY in Render."
-        )
-
-    if response.status_code == 429:
-        raise RuntimeError(
-            "AI rate limit reached. Please try again later."
-        )
-
-    response.raise_for_status()
-    result = response.json()
+    if not model:
+        model = "openai/gpt-oss-20b"
 
     try:
-        story = result["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError):
-        raise RuntimeError("The AI returned an unexpected response.")
+        response = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "model": model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "You are STORYCRAFT, a professional creative "
+                            "writing assistant. Write original, engaging, "
+                            "coherent and age-appropriate books. Follow the "
+                            "author's genre, characters, tone, audience and "
+                            "plot. Use clear chapter headings, substantial "
+                            "scenes, and maintain consistency throughout. "
+                            "Do not skip requested chapters. Give the book "
+                            "a satisfying ending."
+                        )
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                "temperature": 0.8,
+                "max_completion_tokens": 6000
+            },
+            timeout=(20, 180)
+        )
 
-    if not story or not story.strip():
-        raise RuntimeError("The AI returned an empty story.")
+    except requests.exceptions.Timeout as error:
+        raise RuntimeError(
+            "Groq did not respond before the timeout. Please try again."
+        ) from error
+
+    except requests.exceptions.RequestException as error:
+        print("Groq connection error:", repr(error))
+        raise RuntimeError(
+            "Could not connect to Groq. Check the Render service network "
+            "and try again."
+        ) from error
+
+    if not response.ok:
+        status_code = response.status_code
+
+        try:
+            error_data = response.json()
+            error_value = error_data.get("error", error_data)
+
+            if isinstance(error_value, dict):
+                error_message = (
+                    error_value.get("message")
+                    or error_value.get("code")
+                    or str(error_value)
+                )
+            else:
+                error_message = str(error_value)
+
+        except (ValueError, AttributeError):
+            error_message = response.text or "No error details were returned."
+
+        error_message = str(error_message).replace("\\n", " ").strip()[:500]
+
+        if status_code == 401:
+            raise RuntimeError(
+                "Groq rejected GROQ_API_KEY (HTTP 401). Check that the "
+                "key in Render is correct, active, and has no extra spaces."
+            )
+
+        if status_code == 403:
+            raise RuntimeError(
+                f"Groq access was denied (HTTP 403): {error_message}"
+            )
+
+        if status_code == 404:
+            raise RuntimeError(
+                f"Groq could not find the model '{model}' (HTTP 404). "
+                "Check the GROQ_MODEL setting. "
+                f"Details: {error_message}"
+            )
+
+        if status_code == 429:
+            raise RuntimeError(
+                "Groq rate limit or quota reached (HTTP 429). "
+                f"Please wait and try again. Details: {error_message}"
+            )
+
+        raise RuntimeError(
+            f"Groq API error (HTTP {status_code}): {error_message}"
+        )
+
+    try:
+        result = response.json()
+        story = result["choices"][0]["message"]["content"]
+
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        print("Unexpected Groq response:", response.text[:1000])
+        raise RuntimeError(
+            "Groq responded, but STORYCRAFT could not read the story "
+            "from its response. Check the Render logs."
+        ) from error
+
+    if not isinstance(story, str) or not story.strip():
+        raise RuntimeError(
+            "Groq returned an empty story. Please try again."
+        )
 
     return story.strip()
 
@@ -848,28 +910,44 @@ def generate_story():
     other_characters = request.form.get("other_characters", "").strip()
     plot = request.form.get("plot", "").strip()
     chapters = request.form.get("chapters", "5").strip()
-    audience = request.form.get("audience", "").strip()
+    audience = request.form.get("audience", "Everyone").strip()
     remarks = request.form.get("remarks", "").strip()
 
-    if not title or not plot:
-        flash("Please provide a title and story idea.")
+    if not title or not genre or not style or not character or not plot:
+        flash(
+            "Please complete the required fields: title, genre, writing "
+            "style, main character and story idea."
+        )
         return redirect(url_for("create_story"))
 
+    if len(title) > 150:
+        flash("The story title must be 150 characters or fewer.")
+        return redirect(url_for("create_story"))
+
+    if chapters not in {"3", "5", "8", "10"}:
+        chapters = "5"
+
     prompt = f"""
-Write an original book with the following requirements.
+Write a complete original book using the following requirements.
 
 Book title: {title}
 Genre: {genre}
 Writing style: {style}
 Main character: {character}
-Other characters: {other_characters}
+Other characters: {other_characters or "Create suitable supporting characters."}
 Main plot: {plot}
-Requested chapters: {chapters}
-Target audience: {audience}
-Additional author remarks: {remarks}
+Requested number of chapters: {chapters}
+Target audience: {audience or "Everyone"}
+Additional author instructions: {remarks or "None"}
 
-Write an engaging story with clear chapter headings.
-Keep the content appropriate for the intended audience.
+IMPORTANT REQUIREMENTS:
+1. Write exactly {chapters} clearly numbered chapters.
+2. Give every chapter a meaningful heading.
+3. Develop the plot progressively and keep character details consistent.
+4. Use scenes, dialogue and descriptive details appropriate to the selected style.
+5. Do not replace chapters with summaries or outlines.
+6. Make the story coherent and provide a satisfying conclusion.
+7. Keep the content suitable for the target audience.
 """
 
     try:
@@ -895,6 +973,7 @@ Keep the content appropriate for the intended audience.
 
             connection.commit()
             book_id = cursor.lastrowid
+
         finally:
             connection.close()
 
@@ -905,18 +984,25 @@ Keep the content appropriate for the intended audience.
             book_id=book_id
         )
 
-    except requests.exceptions.RequestException as error:
-        print("Hosted AI connection error:", error)
-        flash("Could not reach the AI service. Please try again.")
-        return redirect(url_for("create_story"))
-
     except RuntimeError as error:
+        print("Story generation configuration/API error:", str(error))
         flash(str(error))
         return redirect(url_for("create_story"))
 
+    except sqlite3.Error as error:
+        print("Story database save error:", repr(error))
+        flash(
+            "The story was generated, but it could not be saved to your "
+            "library. Please check the Render logs."
+        )
+        return redirect(url_for("create_story"))
+
     except Exception as error:
-        print("Story generation error:", error)
-        flash("Something went wrong while generating your story.")
+        print("Unexpected story generation error:", repr(error))
+        flash(
+            "An unexpected error occurred while generating your story. "
+            "Please check the Render logs."
+        )
         return redirect(url_for("create_story"))
 
 
