@@ -5,7 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create Your Story | STORYCRAFT AI</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
 
     <style>
         .create-container {
@@ -28,7 +30,10 @@
             margin-bottom: 25px;
         }
 
-        .story-form { display: grid; gap: 18px; }
+        .story-form {
+            display: grid;
+            gap: 18px;
+        }
 
         .story-form label {
             display: block;
@@ -65,7 +70,9 @@
             cursor: pointer;
         }
 
-        .story-form button:hover { opacity: 0.9; }
+        .story-form button:hover {
+            opacity: 0.9;
+        }
 
         .back-link {
             color: #b7a4ff;
@@ -101,12 +108,19 @@
 </head>
 
 <body>
+
 <div class="create-container">
 
-    <a href="/" class="back-link">← Back to Dashboard</a>
+    <a href="/" class="back-link">
+        ← Back to Dashboard
+    </a>
 
     <h1>Let's create a masterpiece.</h1>
-    <p>Give STORYCRAFT AI your idea. We'll help turn it into a story.</p>
+
+    <p>
+        Give STORYCRAFT AI your idea.
+        We'll help turn it into a story.
+    </p>
 
     {% with messages = get_flashed_messages() %}
         {% if messages %}
@@ -118,18 +132,18 @@
         {% endif %}
     {% endwith %}
 
-    <form class="story-form" action="{{ url_for('generate_story') }}" method="POST">
+    <form class="story-form"
+          action="{{ url_for('generate_story') }}"
+          method="POST">
 
         <div>
             <label for="title">Story Title *</label>
-            <input
-                type="text"
-                id="title"
-                name="title"
-                placeholder="Enter your story title"
-                maxlength="150"
-                required
-            >
+            <input type="text"
+                   id="title"
+                   name="title"
+                   placeholder="Enter your story title"
+                   maxlength="150"
+                   required>
         </div>
 
         <div>
@@ -164,32 +178,26 @@
 
         <div>
             <label for="character">Main Character *</label>
-            <input
-                type="text"
-                id="character"
-                name="character"
-                placeholder="Name and description"
-                required
-            >
+            <input type="text"
+                   id="character"
+                   name="character"
+                   placeholder="Name and description"
+                   required>
         </div>
 
         <div>
             <label for="other_characters">Other Characters</label>
-            <textarea
-                id="other_characters"
-                name="other_characters"
-                placeholder="Describe the supporting characters"
-            ></textarea>
+            <textarea id="other_characters"
+                      name="other_characters"
+                      placeholder="Describe the supporting characters"></textarea>
         </div>
 
         <div>
             <label for="plot">Your Story Idea *</label>
-            <textarea
-                id="plot"
-                name="plot"
-                placeholder="Describe what happens in your story..."
-                required
-            ></textarea>
+            <textarea id="plot"
+                      name="plot"
+                      placeholder="Describe what happens in your story..."
+                      required></textarea>
         </div>
 
         <div>
@@ -214,20 +222,26 @@
         </div>
 
         <div>
-            <label for="remarks">Additional Author Instructions</label>
-            <textarea
-                id="remarks"
-                name="remarks"
-                placeholder="Anything else the AI should know about your book?"
-            ></textarea>
+            <label for="remarks">
+                Additional Author Instructions
+            </label>
+
+            <textarea id="remarks"
+                      name="remarks"
+                      placeholder="Anything else the AI should know about your book?"></textarea>
+
             <div class="hint">
                 These instructions will be included when your story is generated.
             </div>
         </div>
 
-        <button type="submit">Generate My Story ✨</button>
+        <button type="submit">
+            Generate My Story ✨
+        </button>
 
     </form>
+
 </div>
+
 </body>
 </html>
