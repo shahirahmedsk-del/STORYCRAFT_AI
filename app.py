@@ -4,6 +4,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 from functools import wraps
+from urllib.parse import quote
 
 import requests
 from flask import (
@@ -72,6 +73,7 @@ def get_owned_book(book_id):
 
 
 def valid_image_signature(file):
+    """Check that an uploaded file has a supported image signature."""
     header = file.stream.read(12)
     file.stream.seek(0)
 
@@ -83,6 +85,23 @@ def valid_image_signature(file):
     )
 
     return is_png or is_jpeg or is_webp
+
+
+def get_image_extension(image_data):
+    """Identify the image format using its file signature."""
+    if image_data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+
+    if image_data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+
+    if (
+        image_data.startswith(b"RIFF")
+        and image_data[8:12] == b"WEBP"
+    ):
+        return ".webp"
+
+    return None
 
 
 def save_uploaded_cover(book_id, file):
@@ -364,7 +383,7 @@ def upload_cover(book_id):
     return redirect(url_for("edit_book", book_id=book_id))
 
 
-# ---------------- AI COVER CREATION ----------------
+# ---------------- AI COVER CREATION - POLLINATIONS ----------------
 
 @app.route("/book/<int:book_id>/cover/generate", methods=["POST"])
 @login_required
@@ -374,12 +393,6 @@ def generate_cover(book_id):
     if not book:
         flash("Book not found in your account.")
         return redirect(url_for("my_stories"))
-
-    hf_token = os.environ.get("HF_TOKEN", "").strip()
-
-    if not hf_token:
-        flash("AI cover generation is not configured. Add HF_TOKEN in Render.")
-        return redirect(url_for("edit_book", book_id=book_id))
 
     cover_prompt = request.form.get("cover_prompt", "").strip()
 
@@ -391,74 +404,80 @@ def generate_cover(book_id):
         flash("Your cover description must be 900 characters or fewer.")
         return redirect(url_for("edit_book", book_id=book_id))
 
-    model = os.environ.get(
-        "HF_IMAGE_MODEL",
-        "stabilityai/stable-diffusion-xl-base-1.0"
-    ).strip()
-
     prompt = (
-        "Create a professional, visually striking book cover. "
-        "Portrait orientation, polished publishing-quality artwork. "
-        "Do not include misspelled text, watermarks, logos or signatures. "
+        "Create a professional, visually striking book cover illustration. "
+        "Portrait book-cover composition, vertical orientation, "
+        "high-quality cinematic artwork, detailed environment, "
+        "beautiful lighting, professional publishing design. "
+        "Do not include watermarks, logos, signatures or random lettering. "
         f"Book title: {book['title']}. "
         f"Genre: {book['genre'] or 'General fiction'}. "
-        f"Author's visual direction: {cover_prompt}"
+        f"Visual direction: {cover_prompt}"
     )
 
     try:
-        response = requests.post(
-            f"https://router.huggingface.co/hf-inference/models/{model}",
-            headers={
-                "Authorization": f"Bearer {hf_token}",
-                "Content-Type": "application/json",
-                "Accept": "image/png"
+        encoded_prompt = quote(prompt, safe="")
+
+        image_url = (
+            "https://image.pollinations.ai/prompt/"
+            f"{encoded_prompt}"
+        )
+
+        response = requests.get(
+            image_url,
+            params={
+                "width": 768,
+                "height": 1024,
+                "nologo": "true"
             },
-            json={"inputs": prompt},
+            headers={
+                "Accept": "image/*",
+                "User-Agent": "STORYCRAFT-AI/1.0"
+            },
             timeout=(30, 240)
         )
 
-        if response.status_code == 401:
-            raise RuntimeError(
-                "Hugging Face rejected the token. Check HF_TOKEN in Render."
-            )
-
-        if response.status_code == 403:
-            raise RuntimeError(
-                "Hugging Face denied access to this model. "
-                "Check its access requirements."
-            )
-
         if response.status_code == 429:
             raise RuntimeError(
-                "The image service is busy or rate-limited. Please try again later."
+                "The free image service is temporarily rate-limited. "
+                "Please wait at least 45 seconds before trying again."
+            )
+
+        if response.status_code == 402:
+            raise RuntimeError(
+                "The image service requires additional access. "
+                "Please try again later."
+            )
+
+        if response.status_code in (401, 403):
+            raise RuntimeError(
+                "The image service denied this request. "
+                "Please try again later."
             )
 
         if not response.ok:
-            try:
-                details = response.json().get(
-                    "error",
-                    "Unknown image-service error"
-                )
-            except ValueError:
-                details = response.text[:300]
-
-            raise RuntimeError(f"Image generation failed: {details}")
+            raise RuntimeError(
+                f"Image generation service returned HTTP "
+                f"{response.status_code}. Please try again later."
+            )
 
         image_data = response.content
+        extension = get_image_extension(image_data)
 
-        if image_data.startswith(b"\x89PNG\r\n\x1a\n"):
-            extension = ".png"
-        elif image_data.startswith(b"\xff\xd8\xff"):
-            extension = ".jpg"
-        elif (
-            image_data.startswith(b"RIFF")
-            and image_data[8:12] == b"WEBP"
-        ):
-            extension = ".webp"
-        else:
+        if not extension:
+            content_type = response.headers.get("Content-Type", "")
+
+            print(
+                "Pollinations returned an unexpected response:",
+                content_type,
+                response.text[:300]
+                if "text" in content_type or "json" in content_type
+                else "Non-image response"
+            )
+
             raise RuntimeError(
-                "The image service returned an unsupported response. "
-                "Check the selected model and Hugging Face provider."
+                "The image service did not return a valid image. "
+                "Please try a different prompt or try again later."
             )
 
         filename = f"book_{book_id}_{uuid.uuid4().hex}{extension}"
@@ -478,21 +497,33 @@ def generate_cover(book_id):
                 (f"covers/{filename}", book_id, session["user_id"])
             )
             connection.commit()
+
         except Exception:
             if destination.exists():
                 destination.unlink()
             raise
+
         finally:
             connection.close()
 
         flash("Your AI-generated book cover has been created and saved!")
 
     except requests.exceptions.Timeout:
-        flash("Image generation took too long. Please try again.")
+        flash(
+            "Image generation took too long. "
+            "Please try again with a shorter prompt."
+        )
+
+    except requests.exceptions.ConnectionError as error:
+        print("Pollinations connection error:", error)
+        flash(
+            "Could not connect to the image-generation service. "
+            "Please try again later."
+        )
 
     except requests.exceptions.RequestException as error:
-        print("Hugging Face connection error:", error)
-        flash("Could not connect to the image-generation service.")
+        print("Pollinations request error:", error)
+        flash("The image-generation service could not complete your request.")
 
     except RuntimeError as error:
         flash(str(error))
@@ -566,7 +597,10 @@ def confirm_publish_without_cover(book_id):
         return redirect(url_for("edit_book", book_id=book_id))
 
     publish_book_record(book_id)
-    flash("Your book has been published without a cover. You can add one later.")
+    flash(
+        "Your book has been published without a cover. "
+        "You can add one later."
+    )
     return redirect(url_for("read_book", book_id=book_id))
 
 
@@ -768,134 +802,82 @@ def create_story():
 
 
 def generate_with_ai(prompt):
-    """Generate a story using the Groq Chat Completions API."""
+    """Generate stories using Groq's hosted AI API."""
 
     api_key = os.environ.get("GROQ_API_KEY", "").strip()
 
     if not api_key:
         raise RuntimeError(
-            "GROQ_API_KEY is missing. Add it under Render → your service "
-            "→ Environment, then redeploy."
+            "AI is not configured. Add GROQ_API_KEY in Render."
         )
 
     model = os.environ.get(
         "GROQ_MODEL",
         "openai/gpt-oss-20b"
-    ).strip()
+    )
 
-    if not model:
-        model = "openai/gpt-oss-20b"
+    response = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "You are STORYCRAFT, a professional creative "
+                        "writing assistant. Write original, engaging, "
+                        "coherent and age-appropriate books. Follow the "
+                        "author's genre, characters, tone, audience and "
+                        "plot. Use clear chapter headings and substantial "
+                        "scenes. Maintain consistency throughout."
+                    )
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0.8,
+            "max_completion_tokens": 6000
+        },
+        timeout=(20, 180)
+    )
 
-    try:
-        response = requests.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            },
-            json={
-                "model": model,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are STORYCRAFT, a professional creative "
-                            "writing assistant. Write original, engaging, "
-                            "coherent and age-appropriate books. Follow the "
-                            "author's genre, characters, tone, audience and "
-                            "plot. Use clear chapter headings, substantial "
-                            "scenes, and maintain consistency throughout. "
-                            "Do not skip requested chapters. Give the book "
-                            "a satisfying ending."
-                        )
-                    },
-                    {
-                        "role": "user",
-                        "content": prompt
-                    }
-                ],
-                "temperature": 0.8,
-                "max_completion_tokens": 6000
-            },
-            timeout=(20, 180)
+    if response.status_code == 401:
+        raise RuntimeError(
+            "The AI key was rejected. Check GROQ_API_KEY in Render."
         )
 
-    except requests.exceptions.Timeout as error:
+    if response.status_code == 429:
         raise RuntimeError(
-            "Groq did not respond before the timeout. Please try again."
-        ) from error
-
-    except requests.exceptions.RequestException as error:
-        print("Groq connection error:", repr(error))
-        raise RuntimeError(
-            "Could not connect to Groq. Check the Render service network "
-            "and try again."
-        ) from error
+            "AI rate limit reached. Please try again later."
+        )
 
     if not response.ok:
-        status_code = response.status_code
-
         try:
-            error_data = response.json()
-            error_value = error_data.get("error", error_data)
-
-            if isinstance(error_value, dict):
-                error_message = (
-                    error_value.get("message")
-                    or error_value.get("code")
-                    or str(error_value)
-                )
-            else:
-                error_message = str(error_value)
-
+            details = response.json().get("error", {}).get(
+                "message", response.text[:300]
+            )
         except (ValueError, AttributeError):
-            error_message = response.text or "No error details were returned."
-
-        error_message = str(error_message).replace("\\n", " ").strip()[:500]
-
-        if status_code == 401:
-            raise RuntimeError(
-                "Groq rejected GROQ_API_KEY (HTTP 401). Check that the "
-                "key in Render is correct, active, and has no extra spaces."
-            )
-
-        if status_code == 403:
-            raise RuntimeError(
-                f"Groq access was denied (HTTP 403): {error_message}"
-            )
-
-        if status_code == 404:
-            raise RuntimeError(
-                f"Groq could not find the model '{model}' (HTTP 404). "
-                "Check the GROQ_MODEL setting. "
-                f"Details: {error_message}"
-            )
-
-        if status_code == 429:
-            raise RuntimeError(
-                "Groq rate limit or quota reached (HTTP 429). "
-                f"Please wait and try again. Details: {error_message}"
-            )
+            details = response.text[:300]
 
         raise RuntimeError(
-            f"Groq API error (HTTP {status_code}): {error_message}"
+            f"Groq returned HTTP {response.status_code}: {details}"
         )
+
+    result = response.json()
 
     try:
-        result = response.json()
         story = result["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        raise RuntimeError("The AI returned an unexpected response.")
 
-    except (ValueError, KeyError, IndexError, TypeError) as error:
-        print("Unexpected Groq response:", response.text[:1000])
-        raise RuntimeError(
-            "Groq responded, but STORYCRAFT could not read the story "
-            "from its response. Check the Render logs."
-        ) from error
-
-    if not isinstance(story, str) or not story.strip():
-        raise RuntimeError(
-            "Groq returned an empty story. Please try again."
-        )
+    if not story or not story.strip():
+        raise RuntimeError("The AI returned an empty story.")
 
     return story.strip()
 
@@ -910,44 +892,35 @@ def generate_story():
     other_characters = request.form.get("other_characters", "").strip()
     plot = request.form.get("plot", "").strip()
     chapters = request.form.get("chapters", "5").strip()
-    audience = request.form.get("audience", "Everyone").strip()
+    audience = request.form.get("audience", "").strip()
     remarks = request.form.get("remarks", "").strip()
 
-    if not title or not genre or not style or not character or not plot:
-        flash(
-            "Please complete the required fields: title, genre, writing "
-            "style, main character and story idea."
-        )
+    if not title or not plot:
+        flash("Please provide a title and story idea.")
         return redirect(url_for("create_story"))
 
     if len(title) > 150:
-        flash("The story title must be 150 characters or fewer.")
+        flash("Please keep the book title under 150 characters.")
         return redirect(url_for("create_story"))
 
-    if chapters not in {"3", "5", "8", "10"}:
-        chapters = "5"
-
     prompt = f"""
-Write a complete original book using the following requirements.
+Write an original book with the following requirements.
 
 Book title: {title}
 Genre: {genre}
 Writing style: {style}
 Main character: {character}
-Other characters: {other_characters or "Create suitable supporting characters."}
+Other characters: {other_characters}
 Main plot: {plot}
-Requested number of chapters: {chapters}
-Target audience: {audience or "Everyone"}
-Additional author instructions: {remarks or "None"}
+Requested chapters: {chapters}
+Target audience: {audience}
+Additional author remarks: {remarks}
 
-IMPORTANT REQUIREMENTS:
-1. Write exactly {chapters} clearly numbered chapters.
-2. Give every chapter a meaningful heading.
-3. Develop the plot progressively and keep character details consistent.
-4. Use scenes, dialogue and descriptive details appropriate to the selected style.
-5. Do not replace chapters with summaries or outlines.
-6. Make the story coherent and provide a satisfying conclusion.
-7. Keep the content suitable for the target audience.
+Write an engaging story with clear chapter headings.
+Create meaningful scenes and character development.
+Keep the story consistent from beginning to end.
+Give the story a satisfying ending.
+Keep the content appropriate for the intended audience.
 """
 
     try:
@@ -973,7 +946,6 @@ IMPORTANT REQUIREMENTS:
 
             connection.commit()
             book_id = cursor.lastrowid
-
         finally:
             connection.close()
 
@@ -984,25 +956,18 @@ IMPORTANT REQUIREMENTS:
             book_id=book_id
         )
 
+    except requests.exceptions.RequestException as error:
+        print("Hosted AI connection error:", error)
+        flash("Could not reach the AI service. Please try again.")
+        return redirect(url_for("create_story"))
+
     except RuntimeError as error:
-        print("Story generation configuration/API error:", str(error))
         flash(str(error))
         return redirect(url_for("create_story"))
 
-    except sqlite3.Error as error:
-        print("Story database save error:", repr(error))
-        flash(
-            "The story was generated, but it could not be saved to your "
-            "library. Please check the Render logs."
-        )
-        return redirect(url_for("create_story"))
-
     except Exception as error:
-        print("Unexpected story generation error:", repr(error))
-        flash(
-            "An unexpected error occurred while generating your story. "
-            "Please check the Render logs."
-        )
+        print("Story generation error:", error)
+        flash("Something went wrong while generating your story.")
         return redirect(url_for("create_story"))
 
 
